@@ -197,7 +197,7 @@ def transform(model: ReactorModel) -> dict:
 
         # --- geometry (flat, AWE use) ---
         "geo_X":          model.geometry.X,
-        "geo_X_membrane": model.geometry.X_membrane,
+        "geo_X_membrane": (0.0005 if is_1d_conti else model.geometry.X_membrane),
         "geo_Y":          model.geometry.Y,
         "geo_Z":          model.geometry.Z,
         "geo_cond0":      model.geometry.cond0,

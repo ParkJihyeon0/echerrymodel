@@ -144,7 +144,6 @@ equation
     CathodeEl = false,
     P         = 100000,
     Pi(each displayUnit="bar"),
-    redeclare model ActivationOverpotentialModel = {{ fqn_activation_overpotential }},
     redeclare model TemperatureModel = Properties.TemperatureModels.TemperatureConstant);
 
   // ── Cathode ───────────────────────────────────────────────────────────────────
@@ -156,24 +155,23 @@ equation
     CathodeEl = true,
     P         = 100000,
     Pi(each displayUnit="bar"),
-    redeclare model ActivationOverpotentialModel = {{ fqn_activation_overpotential }},
     redeclare model TemperatureModel = Properties.TemperatureModels.TemperatureConstant);
 
-  // ── Bulk electrolyte compartments (0D, identical to continuous simple) ────────
+  // ── Bulk electrolyte compartments (0D, identical to manual 1D reference) ─────
   {{ fqn_electrolyte }} Anolyte(
-    specRec     = {{ UI }}.AWEspec,
-    GeoRec      = {{ UI }}.GeoRec,
-    CondRec     = {{ UI }}.CondRec,
-    c0          = {{ UI }}.c0,
-    kappa_const = {{ kappa_anode | monum }},
+    specRec = {{ UI }}.AWEspec,
+    c0      = {{ UI }}.c0,
+    GeoRec  = {{ UI }}.GeoRec,
+    CondRec = {{ UI }}.CondRec,
+    j(start = 10000),
     redeclare model TemperatureModel = Properties.TemperatureModels.TemperatureConstant);
 
   {{ fqn_electrolyte }} Catholyte(
-    specRec     = {{ UI }}.AWEspec,
-    GeoRec      = {{ UI }}.GeoRec,
-    CondRec     = {{ UI }}.CondRec,
-    c0          = {{ UI }}.c0,
-    kappa_const = {{ kappa_cathode | monum }},
+    specRec = {{ UI }}.AWEspec,
+    c0      = {{ UI }}.c0,
+    GeoRec  = {{ UI }}.GeoRec,
+    CondRec = {{ UI }}.CondRec,
+    j(start = 10000),
     redeclare model TemperatureModel = Properties.TemperatureModels.TemperatureConstant);
 
   // ── Separator ─────────────────────────────────────────────────────────────────
@@ -181,8 +179,8 @@ equation
     specRec = {{ UI }}.AWEspec,
     GeoRec  = {{ UI }}.GeoRec,
     CondRec = {{ UI }}.CondRec,
-    kappa   = {{ diaphragm_kappa | monum }},
     X       = {{ diaphragm_X | monum }},
+    kappa   = {{ diaphragm_kappa | monum }},
     redeclare model TemperatureModel = Properties.TemperatureModels.TemperatureConstant);
 
   // ── Anode-side material flows ─────────────────────────────────────────────────
@@ -237,25 +235,25 @@ equation
     dX      = {{ diff_dX | monum }});
 
 equation
-  // Electrical — diffusion layers inserted into the ionic chain
-  connect(Ground.p,         Source.p);
-  connect(Anode.p,          Source.n);
-  connect(Source.p,         Diff_Catholyte.n);
-  connect(Anode.n,          Diff_Anolyte.p);
-  connect(Diff_Anolyte.n,   Anolyte.p);
-  connect(Anolyte.n,        Diaphragm.p);
-  connect(Diaphragm.n,      Catholyte.p);
-  connect(Catholyte.n,      Diff_Catholyte.p);
+  // Electrical — match manual 1D reference polarity and chain
+  connect(Ground.p,       Source.p);
+  connect(Anode.p,        Source.n);
+  connect(Source.p,       Cathode.n);
+  connect(Anode.n,        Diff_Anolyte.p);
+  connect(Diff_Anolyte.n, Anolyte.p);
+  connect(Anolyte.n,      Diaphragm.p);
+  connect(Diaphragm.n,    Catholyte.p);
+  connect(Catholyte.n,    Diff_Catholyte.p);
   connect(Diff_Catholyte.n, Cathode.p);
 
   // Anode side — material (diffusion layer → connection layer → bulk)
-  connect(Anode.flowFromElectrolyte,  Diff_Anolyte.leftFlow);
-  connect(Diff_Anolyte.rightFlow,     ConnLayer_Anode.leftFlow);
-  connect(ConnLayer_Anode.rightFlow,  Anolyte.leftFlow);
-  connect(AnodeInflow.convFlow,       Anolyte.inFlow);
-  connect(Anolyte.outFlow,            Flow_anode.convinFlow);
-  connect(Flow_anode.convoutFlow,     env_anode.convFlow);
-  connect(Anolyte.rightFlow,          Diaphragm.anCon);
+  connect(Anode.flowFromElectrolyte, Diff_Anolyte.leftFlow);
+  connect(Diff_Anolyte.rightFlow,    ConnLayer_Anode.leftFlow);
+  connect(ConnLayer_Anode.rightFlow, Anolyte.leftFlow);
+  connect(AnodeInflow.convFlow,      Anolyte.inFlow);
+  connect(Anolyte.outFlow,           Flow_anode.convinFlow);
+  connect(Flow_anode.convoutFlow,    env_anode.convFlow);
+  connect(Anolyte.rightFlow,         Diaphragm.anCon);
 
   // Cathode side — material (bulk → connection layer → diffusion layer)
   connect(Diaphragm.catCon,            Catholyte.leftFlow);
@@ -266,7 +264,11 @@ equation
   connect(ConnLayer_Cathode.rightFlow, Diff_Catholyte.leftFlow);
   connect(Diff_Catholyte.rightFlow,    Cathode.flowFromElectrolyte);
 
-  annotation(experiment(StopTime = {{ sim_stop_time | monum }}));
+  annotation(experiment(
+      StopTime = {{ sim_stop_time | monum }},
+      __Dymola_NumberOfIntervals = 20000,
+      Tolerance = 1e-12,
+      __Dymola_Algorithm = "Dassl"));
 
 {% else %}
   // Electrical ground and voltage source
